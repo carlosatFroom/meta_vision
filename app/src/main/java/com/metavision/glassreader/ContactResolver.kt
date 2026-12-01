@@ -15,11 +15,24 @@ object ContactResolver {
      * try to resolve it to a contact name. Returns the original string if
      * no match is found or if it doesn't look like a phone number.
      */
-    fun resolve(context: Context, sender: String): String {
+    fun resolve(context: Context, sender: String): String =
+        resolve(sender) { number -> lookupByNumber(context, number) }
+
+    /**
+     * Same as [resolve] but with the contacts lookup injected, so it can be
+     * unit-tested on the JVM. Falls back to [sender] when the lookup returns
+     * null or blank, or throws [SecurityException] (no contacts permission).
+     */
+    fun resolve(sender: String, lookup: (String) -> String?): String {
         // If it already looks like a name (has letters, not just digits/punctuation), keep it
         if (sender.any { it.isLetter() }) return sender
 
-        return lookupByNumber(context, sender) ?: sender
+        val name = try {
+            lookup(sender)
+        } catch (_: SecurityException) {
+            null
+        }
+        return name?.takeIf { it.isNotBlank() } ?: sender
     }
 
     private fun lookupByNumber(context: Context, phoneNumber: String): String? {
