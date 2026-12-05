@@ -7,6 +7,27 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 
 /**
+ * Pure filtering rules for notification sources, kept free of Android and
+ * SharedPreferences so they can be unit-tested on the JVM.
+ */
+object NotificationSourceFilter {
+    /** SMS apps that are always enabled, so a fresh install forwards SMS out of the box. */
+    val DEFAULT_ENABLED: Set<String> = setOf(
+        "com.google.android.apps.messaging",  // Google Messages
+        "com.android.mms",                   // Stock Android MMS
+        "com.samsung.android.messaging",      // Samsung Messages
+        "com.oneplus.mms",                   // OnePlus Messages
+    )
+
+    /** Enabled set after loading: whatever was stored plus the default SMS apps. */
+    fun withDefaults(stored: Set<String>?): Set<String> = (stored ?: emptySet()) + DEFAULT_ENABLED
+
+    /** Whether a notification from [packageName] should be forwarded to the glasses. */
+    fun shouldForward(enabled: Set<String>, packageName: String): Boolean =
+        NotificationSourceFilter.shouldForward(enabled, packageName)
+}
+
+/**
  * Tracks which apps on the phone are allowed to forward notifications to the glasses.
  *
  * Two sets, both persisted to SharedPreferences:
@@ -23,13 +44,6 @@ object NotificationSourceStore {
     private const val KEY_DISCOVERED = "discovered_packages"
     private const val KEY_ENABLED = "enabled_packages"
 
-    private val seedEnabled = setOf(
-        "com.google.android.apps.messaging",  // Google Messages
-        "com.android.mms",                   // Stock Android MMS
-        "com.samsung.android.messaging",      // Samsung Messages
-        "com.oneplus.mms",                   // OnePlus Messages
-    )
-
     var discovered by mutableStateOf<Set<String>>(emptySet())
         private set
     var enabled by mutableStateOf<Set<String>>(emptySet())
@@ -38,15 +52,16 @@ object NotificationSourceStore {
     fun load(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val disc = prefs.getStringSet(KEY_DISCOVERED, null) ?: emptySet()
-        val en = prefs.getStringSet(KEY_ENABLED, null) ?: emptySet()
+        val en = prefs.getStringSet(KEY_ENABLED, null)
         // Seed: ensure the original SMS packages are always known + enabled so
         // existing users keep working after the upgrade.
-        discovered = disc + seedEnabled
-        enabled = en + seedEnabled
+        discovered = NotificationSourceFilter.withDefaults(disc)
+        enabled = NotificationSourceFilter.withDefaults(en)
         persist(context)
     }
 
-    fun isEnabled(packageName: String): Boolean = packageName in enabled
+    fun isEnabled(packageName: String): Boolean =
+        NotificationSourceFilter.shouldForward(enabled, packageName)
 
     /** Called by the listener for every notification, regardless of enabled state. */
     fun recordDiscovery(context: Context, packageName: String) {
