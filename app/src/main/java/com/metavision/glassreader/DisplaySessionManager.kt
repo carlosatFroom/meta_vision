@@ -139,7 +139,7 @@ object DisplaySessionManager {
 
         if (success != true) {
             val label = err?.name ?: "timeout"
-            Log.e(TAG, "session start failed: $label")
+            Log.e(TAG, "session start failed: $label", IllegalStateException("DAT session did not start: $label"))
             runCatching { newSession.stop() }
             session = null
             // The glasses DAT app may need a moment to wake up — retry once.
