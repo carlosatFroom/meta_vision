@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,6 +154,7 @@ fun GlassReaderScreen(
     onOpenSettings: () -> Unit,
 ) {
     val displayState by DisplaySessionManager.connectionState.collectAsState()
+    val displayError by DisplaySessionManager.lastError.collectAsState()
 
     Column(
         modifier = Modifier
@@ -234,7 +236,7 @@ fun GlassReaderScreen(
                 Column {
                     Text("Glasses Display", fontWeight = FontWeight.SemiBold)
                     Text(
-                        displayStateLabel(displayState),
+                        displayStateLabel(displayState, displayError),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -243,14 +245,16 @@ fun GlassReaderScreen(
                     onClick = onConnectGlasses,
                     enabled = displayState != DisplaySessionManager.ConnectionState.CONNECTING &&
                         displayState != DisplaySessionManager.ConnectionState.DISPLAY_READY,
-                    modifier = Modifier.height(40.dp),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("start_glasses_button"),
                     contentPadding = ButtonDefaults.TextButtonContentPadding,
                 ) {
                     Text(
                         when (displayState) {
                             DisplaySessionManager.ConnectionState.UNREGISTERED -> "Register"
                             DisplaySessionManager.ConnectionState.REGISTERED,
-                            DisplaySessionManager.ConnectionState.FAILED -> "Connect"
+                            DisplaySessionManager.ConnectionState.FAILED -> "Start on glasses"
                             DisplaySessionManager.ConnectionState.CONNECTING -> "Connecting…"
                             DisplaySessionManager.ConnectionState.DISPLAY_READY -> "Connected"
                         },
@@ -329,12 +333,16 @@ fun GlassReaderScreen(
 }
 
 @Composable
-private fun displayStateLabel(state: DisplaySessionManager.ConnectionState): String = when (state) {
+private fun displayStateLabel(
+    state: DisplaySessionManager.ConnectionState,
+    error: String?,
+): String = when (state) {
     DisplaySessionManager.ConnectionState.UNREGISTERED -> "Not registered with Meta AI"
-    DisplaySessionManager.ConnectionState.REGISTERED -> "Registered — tap Connect"
-    DisplaySessionManager.ConnectionState.CONNECTING -> "Starting session…"
-    DisplaySessionManager.ConnectionState.DISPLAY_READY -> "Ready — cards will appear"
-    DisplaySessionManager.ConnectionState.FAILED -> "Connection failed — retry"
+    DisplaySessionManager.ConnectionState.REGISTERED -> "Registered — tap Start on glasses"
+    DisplaySessionManager.ConnectionState.CONNECTING -> "Connecting…"
+    DisplaySessionManager.ConnectionState.DISPLAY_READY -> "Connected — cards will appear"
+    DisplaySessionManager.ConnectionState.FAILED ->
+        "Connection failed: ${error ?: "unknown error"} — tap Start on glasses to retry"
 }
 
 @Composable
