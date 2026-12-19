@@ -1,5 +1,7 @@
 # SMS Vision
 
+[![Android CI](https://github.com/carlosatFroom/meta_vision/actions/workflows/android.yml/badge.svg)](https://github.com/carlosatFroom/meta_vision/actions/workflows/android.yml)
+
 Read your SMS messages through your Meta Ray-Ban glasses — no Meta AI app restrictions, no contact uploads, no cloud dependency.
 
 ## Why this exists
