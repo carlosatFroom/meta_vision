@@ -114,7 +114,7 @@ When the glasses display is connected (`DisplaySessionManager.connectionState ==
 | `DisplaySessionManager` | Owns the Wearables session + display capability lifecycle: registration with Meta AI, session start, display attach, state observation, teardown |
 | `SmsCardView` | Builds the glasses-display layout tree for an incoming SMS — `FlexBox` column with `Text`/`Button` leaves, sent via `Display.sendContent { ... }` |
 | `GlassReaderApp` | Initializes `Wearables.initialize(this)` at process start |
-| `MainActivity` | "Register"/"Connect" button drives `DisplaySessionManager.connect(this)`; status row shows display connection state |
+| `MainActivity` | "Register"/"Start on glasses" button drives `DisplaySessionManager.connect(this)`, which calls `startSession()`; status row shows display connection state |
 
 ### Setup
 
@@ -124,7 +124,7 @@ The Wearables Device Access Toolkit needs to be installed on the glasses and the
 2. Enable **Developer Mode** in the Meta AI app (Settings → App Info → tap App Version 5×). This lets the app register and run without published credentials.
 3. Build and install the app — see Build below.
 4. Open the app, tap **Register**. This deeplinks to the Meta AI app to confirm the connection, then returns via the `metavision://` callback scheme.
-5. Tap **Connect** to start a Wearables session and attach the display capability. The status row flips to "Ready — cards will appear".
+5. Tap **Start on glasses** to start a Wearables session from the phone and attach the display capability. The status row flips to "Connected — cards will appear".
 6. Send yourself an SMS. The card renders on the glasses and the message is read aloud.
 
 ### Credentials

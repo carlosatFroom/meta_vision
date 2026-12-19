@@ -39,6 +39,10 @@ object DisplaySessionManager {
     private val _connectionState = MutableStateFlow(ConnectionState.UNREGISTERED)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    /** Human-readable reason for the most recent failed connect, or null. */
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var session: DeviceSession? = null
     private var display: Display? = null
@@ -75,12 +79,24 @@ object DisplaySessionManager {
     fun connect(activity: Activity) {
         when (_connectionState.value) {
             ConnectionState.UNREGISTERED -> startRegistration(activity)
-            ConnectionState.REGISTERED, ConnectionState.FAILED -> openSessionAndDisplay()
+            ConnectionState.REGISTERED, ConnectionState.FAILED -> startSession()
             ConnectionState.CONNECTING, ConnectionState.DISPLAY_READY -> Unit
         }
     }
 
+    /**
+     * Opens the DAT display session from the phone, without touching the glasses UI.
+     * Only acts when registered (or after a failed attempt); otherwise it is a no-op.
+     */
+    fun startSession() {
+        when (_connectionState.value) {
+            ConnectionState.REGISTERED, ConnectionState.FAILED -> openSessionAndDisplay()
+            else -> Unit
+        }
+    }
+
     private fun openSessionAndDisplay() {
+        _lastError.value = null
         _connectionState.value = ConnectionState.CONNECTING
         scope.launch {
             // Tear down any leftover session/display before creating a new one.
@@ -94,6 +110,7 @@ object DisplaySessionManager {
             Wearables.createSession(AutoDeviceSelector()).getOrThrow()
         } catch (e: Throwable) {
             Log.e(TAG, "createSession failed: ${e.message}", e)
+            _lastError.value = "couldn't create session (${e.message ?: e.javaClass.simpleName})"
             _connectionState.value = ConnectionState.FAILED
             return
         }
@@ -122,7 +139,7 @@ object DisplaySessionManager {
 
         if (success != true) {
             val label = err?.name ?: "timeout"
-            Log.e(TAG, "session start failed: $label")
+            Log.e(TAG, "session start failed: $label", IllegalStateException("DAT session did not start: $label"))
             runCatching { newSession.stop() }
             session = null
             // The glasses DAT app may need a moment to wake up — retry once.
@@ -131,6 +148,7 @@ object DisplaySessionManager {
                 delay(SESSION_RETRY_DELAY_MS)
                 openSessionAndDisplayInternal(attempt + 1)
             } else {
+                _lastError.value = "session did not start ($label)"
                 _connectionState.value = ConnectionState.FAILED
             }
             return
@@ -143,6 +161,7 @@ object DisplaySessionManager {
             Log.e(TAG, "addDisplay failed: ${e.message}", e)
             runCatching { newSession.stop() }
             session = null
+            _lastError.value = "couldn't add display (${e.message ?: e.javaClass.simpleName})"
             _connectionState.value = ConnectionState.FAILED
             return
         }
@@ -162,6 +181,8 @@ object DisplaySessionManager {
                 Log.i(TAG, "display state: $state")
                 when (state) {
                     DisplayState.STARTED -> {
+                        Log.i(TAG, "connect success")
+                        _lastError.value = null
                         _connectionState.value = ConnectionState.DISPLAY_READY
                     }
                     DisplayState.STOPPED, DisplayState.CLOSED ->
