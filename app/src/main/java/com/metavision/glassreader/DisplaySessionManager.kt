@@ -33,6 +33,7 @@ object DisplaySessionManager {
     private const val SESSION_START_TIMEOUT_MS = 15_000L
     private const val SESSION_RETRY_DELAY_MS = 2_000L
     private const val MAX_START_RETRIES = 1
+    private const val USAGE_PREFS = "usage_stats"
 
     enum class ConnectionState { UNREGISTERED, REGISTERED, CONNECTING, DISPLAY_READY, FAILED }
 
@@ -47,7 +48,28 @@ object DisplaySessionManager {
     private var session: DeviceSession? = null
     private var display: Display? = null
 
+    /** On-device usage counter; a session is the time the display is connected. */
+    lateinit var usageStats: UsageStats
+        private set
+
     fun initialize(context: Context) {
+        usageStats = UsageStats(
+            SharedPreferencesUsageStatsStore(
+                context.getSharedPreferences(USAGE_PREFS, Context.MODE_PRIVATE),
+            ),
+        )
+        // No display session can survive a process restart.
+        usageStats.discardOpenSession()
+        scope.launch {
+            var wasReady = false
+            _connectionState.collect { state ->
+                val ready = state == ConnectionState.DISPLAY_READY
+                if (ready && !wasReady) usageStats.recordSessionStart()
+                if (!ready && wasReady) usageStats.recordSessionEnd()
+                wasReady = ready
+            }
+        }
+
         _connectionState.value =
             if (Wearables.registrationState.value == RegistrationState.REGISTERED)
                 ConnectionState.REGISTERED
@@ -248,6 +270,7 @@ object DisplaySessionManager {
     }
 
     fun shutdown() {
+        if (_connectionState.value == ConnectionState.DISPLAY_READY) usageStats.recordSessionEnd()
         teardown()
     }
 }

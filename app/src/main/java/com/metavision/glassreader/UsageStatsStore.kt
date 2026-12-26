@@ -69,6 +69,14 @@ class UsageStats(
         prune()
     }
 
+    /**
+     * Drops a session start left behind when the process died mid-session,
+     * so the dead time is not counted and new sessions can start.
+     */
+    fun discardOpenSession() {
+        store.remove(ACTIVE_START_KEY)
+    }
+
     fun minutesToday(): Long {
         prune()
         return store.getLong(dayKey(today(), MINUTES_SUFFIX)) ?: 0L
