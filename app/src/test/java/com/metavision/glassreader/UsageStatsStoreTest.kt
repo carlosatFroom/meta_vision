@@ -60,6 +60,24 @@ class UsageStatsStoreTest {
         assertEquals(0L, stats.sessionsToday())
     }
 
+    @Test
+    fun discardOpenSession_dropsStaleStartWithoutCountingMinutes() {
+        val now = FakeClock(at("2026-01-10", 12, 0))
+        val stats = UsageStats(storage, now)
+        stats.recordSessionStart()
+
+        now.value = at("2026-01-10", 15, 0)
+        stats.discardOpenSession()
+        stats.recordSessionEnd()
+        assertEquals(0L, stats.minutesToday())
+
+        stats.recordSessionStart()
+        now.value = at("2026-01-10", 15, 10)
+        stats.recordSessionEnd()
+        assertEquals(10L, stats.minutesToday())
+        assertEquals(2L, stats.sessionsToday())
+    }
+
     private fun at(date: String, hour: Int, minute: Int): Long =
         LocalDate.parse(date).atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 

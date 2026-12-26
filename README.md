@@ -141,6 +141,10 @@ github_token=ghp_yourPersonalAccessToken
 
 Or export `GITHUB_TOKEN` in your shell. `settings.gradle.kts` reads from either source.
 
+### Usage counter
+
+The phone UI shows a **Usage** card with minutes today, sessions today and sessions this week. A session is the time the glasses display is connected: it starts when the DAT display session is ready and ends when it disconnects. The counts are kept in the app's private SharedPreferences for 14 days and are never sent anywhere — the data stays on the device. No message content or contact details are stored.
+
 ### Display design notes
 
 The Ray-Ban Display is an additive-light waveguide — it can only brighten, never occlude. Dark pixels render transparent. The card is intentionally sparse (bright text on the default background) so it reads well against any scene. Each `sendContent()` call replaces the entire display; there are no incremental updates. The back gesture (two-finger tap on the temple) ends the display session.

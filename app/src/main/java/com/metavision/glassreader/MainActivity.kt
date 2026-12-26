@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private var hasContactsPermission by mutableStateOf(false)
     private var showSettings by mutableStateOf(false)
     private var showSources by mutableStateOf(false)
+    private var usage by mutableStateOf(UsageSnapshot())
 
     private val bluetoothPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -97,6 +99,9 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         else -> {
+                            val displayState by DisplaySessionManager.connectionState.collectAsState()
+                            // Refresh when a session starts or ends while the screen is visible.
+                            LaunchedEffect(displayState) { refreshUsage() }
                             GlassReaderScreen(
                                 hasNotificationAccess = hasNotificationAccess,
                                 hasBluetoothPermission = hasBluetoothPermission,
@@ -106,6 +111,7 @@ class MainActivity : ComponentActivity() {
                                 onRequestContacts = { requestContactsPermission() },
                                 onConnectGlasses = { DisplaySessionManager.connect(this@MainActivity) },
                                 onOpenSettings = { showSettings = true },
+                                usage = usage,
                             )
                         }
                     }
@@ -121,6 +127,17 @@ class MainActivity : ComponentActivity() {
             PackageManager.PERMISSION_GRANTED
         hasContactsPermission = checkSelfPermission(Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
+        refreshUsage()
+    }
+
+    /** Reads the persisted counters so they survive an app restart. */
+    private fun refreshUsage() {
+        val stats = DisplaySessionManager.usageStats
+        usage = UsageSnapshot(
+            minutesToday = stats.minutesToday(),
+            sessionsToday = stats.sessionsToday(),
+            sessionsThisWeek = stats.sessionsThisWeek(),
+        )
     }
 
     private fun isNotificationListenerEnabled(): Boolean {
@@ -152,6 +169,7 @@ fun GlassReaderScreen(
     onRequestContacts: () -> Unit,
     onConnectGlasses: () -> Unit,
     onOpenSettings: () -> Unit,
+    usage: UsageSnapshot,
 ) {
     val displayState by DisplaySessionManager.connectionState.collectAsState()
     val displayError by DisplaySessionManager.lastError.collectAsState()
@@ -266,6 +284,10 @@ fun GlassReaderScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        UsageCard(usage)
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         // Status indicators
         StatusRow("Notification Access", hasNotificationAccess) {
             if (!hasNotificationAccess) {
@@ -329,6 +351,50 @@ fun GlassReaderScreen(
                 }
             }
         }
+    }
+}
+
+data class UsageSnapshot(
+    val minutesToday: Long = 0L,
+    val sessionsToday: Long = 0L,
+    val sessionsThisWeek: Long = 0L,
+)
+
+@Composable
+fun UsageCard(usage: UsageSnapshot) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("usage_stats"),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Usage", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Glasses display connected time, stored on this phone only",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                UsageValue("Minutes today", usage.minutesToday)
+                UsageValue("Sessions today", usage.sessionsToday)
+                UsageValue("Sessions this week", usage.sessionsThisWeek)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageValue(label: String, value: Long) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value.toString(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
