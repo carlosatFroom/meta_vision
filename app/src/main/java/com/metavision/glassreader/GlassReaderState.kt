@@ -165,21 +165,29 @@ object GlassReaderState {
 
     private fun requestAudioFocus() {
         val am = audioManager ?: return
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .build()
-        focusRequest = request
-        am.requestAudioFocus(request)
+        try {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .build()
+            focusRequest = request
+            am.requestAudioFocus(request)
+        } catch (e: Exception) {
+            reportAudioError("Audio focus request failed", e)
+        }
     }
 
     private fun abandonAudioFocus() {
         val am = audioManager ?: return
-        focusRequest?.let { am.abandonAudioFocusRequest(it) }
+        try {
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+        } catch (e: Exception) {
+            reportAudioError("Audio focus abandon failed", e)
+        }
         focusRequest = null
 
         try {
@@ -204,8 +212,12 @@ object GlassReaderState {
     }
 
     fun shutdown() {
-        tts?.stop()
-        tts?.shutdown()
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (e: Exception) {
+            reportAudioError("TTS shutdown failed", e)
+        }
         tts = null
         isTtsReady = false
         abandonAudioFocus()
