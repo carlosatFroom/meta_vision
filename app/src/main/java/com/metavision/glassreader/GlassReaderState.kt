@@ -16,6 +16,9 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
@@ -35,6 +38,15 @@ object GlassReaderState {
 
     val recentMessages = mutableStateListOf<SmsMessage>()
 
+    private val _lastAudioError = MutableStateFlow<String?>(null)
+    /** Human-readable reason for the most recent TTS or Bluetooth SCO failure, or null. */
+    val lastAudioError: StateFlow<String?> = _lastAudioError.asStateFlow()
+
+    private fun reportAudioError(msg: String, e: Throwable) {
+        Log.e(TAG, msg, e)
+        _lastAudioError.value = "$msg (${e.message ?: e.javaClass.simpleName})"
+    }
+
     private var tts: TextToSpeech? = null
     private var audioManager: AudioManager? = null
     private val messageQueue = LinkedBlockingQueue<SmsMessage>()
@@ -43,7 +55,16 @@ object GlassReaderState {
     fun initialize(context: Context) {
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        tts = TextToSpeech(context) { status ->
+        tts = try {
+            TextToSpeech(context) { status -> onTtsInit(status) }
+        } catch (e: Exception) {
+            reportAudioError("TTS create failed", e)
+            null
+        }
+    }
+
+    private fun onTtsInit(status: Int) {
+        try {
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale.getDefault()
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -65,10 +86,16 @@ object GlassReaderState {
                     }
                 })
                 isTtsReady = true
+                _lastAudioError.value = null
                 Log.d(TAG, "TTS initialized")
             } else {
-                Log.e(TAG, "TTS init failed with status: $status")
+                reportAudioError(
+                    "TTS init failed",
+                    IllegalStateException("TextToSpeech status $status"),
+                )
             }
+        } catch (e: Exception) {
+            reportAudioError("TTS setup failed", e)
         }
     }
 
@@ -108,7 +135,11 @@ object GlassReaderState {
                 AudioManager.STREAM_VOICE_CALL
             )
         }
-        tts?.speak(utterance, TextToSpeech.QUEUE_ADD, params, "sms_${message.timestamp}")
+        try {
+            tts?.speak(utterance, TextToSpeech.QUEUE_ADD, params, "sms_${message.timestamp}")
+        } catch (e: Exception) {
+            reportAudioError("TTS speak failed", e)
+        }
     }
 
     /**
@@ -119,10 +150,14 @@ object GlassReaderState {
     private fun routeToBluetoothSco() {
         val am = audioManager ?: return
         if (isBluetoothHeadsetConnected()) {
-            @Suppress("DEPRECATION")
-            am.mode = AudioManager.MODE_IN_COMMUNICATION
-            am.startBluetoothSco()
-            am.isBluetoothScoOn = true
+            try {
+                @Suppress("DEPRECATION")
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                am.startBluetoothSco()
+                am.isBluetoothScoOn = true
+            } catch (e: Exception) {
+                reportAudioError("Bluetooth SCO start failed", e)
+            }
         }
     }
 
@@ -147,10 +182,14 @@ object GlassReaderState {
         focusRequest?.let { am.abandonAudioFocusRequest(it) }
         focusRequest = null
 
-        am.stopBluetoothSco()
-        am.isBluetoothScoOn = false
-        @Suppress("DEPRECATION")
-        am.mode = AudioManager.MODE_NORMAL
+        try {
+            am.stopBluetoothSco()
+            am.isBluetoothScoOn = false
+            @Suppress("DEPRECATION")
+            am.mode = AudioManager.MODE_NORMAL
+        } catch (e: Exception) {
+            reportAudioError("Bluetooth SCO stop failed", e)
+        }
     }
 
     private fun isBluetoothHeadsetConnected(): Boolean {

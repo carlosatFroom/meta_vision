@@ -173,6 +173,7 @@ fun GlassReaderScreen(
 ) {
     val displayState by DisplaySessionManager.connectionState.collectAsState()
     val displayError by DisplaySessionManager.lastError.collectAsState()
+    val audioError by GlassReaderState.lastAudioError.collectAsState()
 
     Column(
         modifier = Modifier
@@ -322,11 +323,12 @@ fun GlassReaderScreen(
                 }
             }
         }
-        StatusRow("TTS Engine", GlassReaderState.isTtsReady)
+        StatusRow("TTS Engine", GlassReaderState.isTtsReady, error = audioError)
         StatusRow("Listener Connected", GlassReaderState.isListenerConnected)
         StatusRow(
             "Glasses Display",
             displayState == DisplaySessionManager.ConnectionState.DISPLAY_READY,
+            error = displayError,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -415,6 +417,7 @@ private fun displayStateLabel(
 fun StatusRow(
     label: String,
     isOk: Boolean,
+    error: String? = null,
     action: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -430,7 +433,17 @@ fun StatusRow(
                 .background(if (isOk) Color(0xFF4CAF50) else Color(0xFFFF5722)),
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Text(label, modifier = Modifier.weight(1f), fontSize = 14.sp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp)
+            if (error != null) {
+                Text(
+                    error,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("status_error_$label"),
+                )
+            }
+        }
         action?.invoke()
     }
 }

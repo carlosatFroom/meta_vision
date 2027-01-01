@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 object DisplaySessionManager {
-    private const val TAG = "DisplaySession"
+    private const val TAG = "GlassReaderDisplay"
     private const val SESSION_START_TIMEOUT_MS = 15_000L
     private const val SESSION_RETRY_DELAY_MS = 2_000L
     private const val MAX_START_RETRIES = 1
@@ -99,10 +99,16 @@ object DisplaySessionManager {
     }
 
     fun connect(activity: Activity) {
-        when (_connectionState.value) {
-            ConnectionState.UNREGISTERED -> startRegistration(activity)
-            ConnectionState.REGISTERED, ConnectionState.FAILED -> startSession()
-            ConnectionState.CONNECTING, ConnectionState.DISPLAY_READY -> Unit
+        try {
+            when (_connectionState.value) {
+                ConnectionState.UNREGISTERED -> startRegistration(activity)
+                ConnectionState.REGISTERED, ConnectionState.FAILED -> startSession()
+                ConnectionState.CONNECTING, ConnectionState.DISPLAY_READY -> Unit
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "connect failed: ${e.message}", e)
+            _lastError.value = "couldn't connect (${e.message ?: e.javaClass.simpleName})"
+            _connectionState.value = ConnectionState.FAILED
         }
     }
 
@@ -137,7 +143,16 @@ object DisplaySessionManager {
             return
         }
         session = newSession
-        newSession.start()
+        try {
+            newSession.start()
+        } catch (e: Throwable) {
+            Log.e(TAG, "session start threw: ${e.message}", e)
+            runCatching { newSession.stop() }
+            session = null
+            _lastError.value = "couldn't start session (${e.message ?: e.javaClass.simpleName})"
+            _connectionState.value = ConnectionState.FAILED
+            return
+        }
         Log.i(TAG, "session starting…")
 
         val outcome = CompletableDeferred<Pair<Boolean, DeviceSessionError?>>()
@@ -224,6 +239,7 @@ object DisplaySessionManager {
             Log.d(TAG, "card sent to glasses: ok=$ok sender=${message.sender}")
         } catch (e: Throwable) {
             Log.e(TAG, "sendContent failed: ${e.message}", e)
+            _lastError.value = "couldn't send card (${e.message ?: e.javaClass.simpleName})"
         }
     }
 
@@ -243,6 +259,7 @@ object DisplaySessionManager {
                 Log.d(TAG, "test card sent to glasses: ok=$ok")
             } catch (e: Throwable) {
                 Log.e(TAG, "test card failed: ${e.message}", e)
+                _lastError.value = "couldn't send test card (${e.message ?: e.javaClass.simpleName})"
             }
         }
     }
